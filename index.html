@@ -65,6 +65,11 @@ input:focus-visible,select:focus-visible,button:focus-visible,.seg input:focus-v
 .note.bad{background:var(--bad-bg);color:var(--bad)}
 .empty{color:var(--muted)}
 .foot{color:var(--muted);font-size:.8rem;margin-top:16px}
+.op{margin:-18px -18px 14px;padding:11px 18px;border-radius:9px 9px 0 0;color:#fff;font-size:.8rem;letter-spacing:.08em}
+.dsv{border-color:#1d6fe0}.dsv .op{background:#1d6fe0}.dsv .total{color:#7dbaff}
+.suus{border-color:#c2570c}.suus .op{background:#c2570c}.suus .total{color:#ffb15c}
+details{margin-top:12px}
+summary{cursor:pointer;color:var(--navy);font-weight:500;padding:6px 0}
 fieldset{border:0;padding:0;margin:14px 0 0;min-width:0}
 fieldset.off{opacity:.45}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
@@ -83,8 +88,8 @@ fieldset.off{opacity:.45}
       <section class="card">
         <h2>Вантаж</h2>
         <div class="seg" role="radiogroup" aria-label="Тип вантажу">
-          <label><input type="radio" name="type" value="box" checked><span>Коробки<small>змішані місця</small></span></label>
-          <label><input type="radio" name="type" value="pal"><span>Палети<small>всі місця палетовані</small></span></label>
+          <label><input type="radio" name="type" value="box" checked><span>Коробки</span></label>
+          <label><input type="radio" name="type" value="pal"><span>Палети</span></label>
         </div>
         <div class="row2">
           <div>
@@ -109,7 +114,7 @@ fieldset.off{opacity:.45}
         <h2>Додатково</h2>
         <fieldset id="extraSet">
         <label class="chk"><input type="checkbox" id="ex"> EX, митне оформлення (DSV +45 €, SUUS +55 €)</label>
-        <label class="chk" style="margin-top:12px"><input type="checkbox" id="adr"> ADR, небезпечний вантаж (тільки SUUS, +10% від тарифу)</label>
+        <label class="chk" style="margin-top:12px"><input type="checkbox" id="adr"> ADR (тільки SUUS, +10% від тарифу)</label>
         </fieldset>
         <div class="field" id="codesBox" hidden>
           <label for="codes">Кількість митних кодів</label>
@@ -127,12 +132,12 @@ fieldset.off{opacity:.45}
     </div>
 
     <aside class="res">
-      <section class="card" aria-live="polite">
-        <h2>DSV · склад Meest Germany</h2>
+      <section class="card op-card dsv" aria-live="polite">
+        <h2 class="op">DSV · склад Meest Germany</h2>
         <div id="out"></div>
       </section>
-      <section class="card" aria-live="polite">
-        <h2>SUUS · склад MMDM</h2>
+      <section class="card op-card suus" aria-live="polite">
+        <h2 class="op">SUUS · склад MMDM</h2>
         <div id="out2"></div>
       </section>
     </aside>
@@ -272,7 +277,7 @@ function calcDSV(){
     <div class="lbl">Разом</div>
     <div class="total">${fmt(total)}</div>
     <ul class="lines">
-      <li><span>Тариф DE<small>${type==='box'?'Змішані місця':'Всі місця палетовані'}, ${b[0]}–${b[1]} кг</small></span><span class="v">${fmt(tariff)}</span></li>
+      <li><span>Тариф DE<small>${type==='box'?'Коробки':'Палети'}, ${b[0]}–${b[1]} кг</small></span><span class="v">${fmt(tariff)}</span></li>
       ${!EXTRAS_ENABLED?'':`<li><span>IMPC Meest handling<small>${handInfo}</small></span><span class="v">${fmt(handling)}</span></li>
       <li><span>Linehaul<small>0,35 €/кг × ${num(kg,1)} кг (${kgName})</small></span><span class="v">${fmt(line)}</span></li>
       ${exOn?`<li><span>EX<small>${codes>RATES.exFree?'45 € + '+(codes-RATES.exFree)+' × 4 €':'до 5 митних кодів'}</small></span><span class="v">${fmt(ex)}</span></li>`:''}`}
@@ -334,7 +339,22 @@ function calcSUUS(){
     </ul>
     <h2 style="margin-top:18px">Таксована вага</h2>${wdl}${wn}`;
 }
-function calc(){ calcDSV(); calcSUUS(); }
+// згортає деталі розрахунку: «Разом» видно завжди, решта ховається під «Розрахунок»
+const openState = {};
+function fold(el){
+  const tot = el.querySelector('.total');
+  if(!tot) return;
+  const det = document.createElement('details');
+  det.open = !!openState[el.id];
+  const sum = document.createElement('summary'); sum.textContent = 'Розрахунок';
+  det.appendChild(sum);
+  let n = tot.nextElementSibling;
+  while(n && !(n.classList.contains('lines') || n.tagName==='H2')) n = n.nextElementSibling;
+  while(n){ const nx = n.nextElementSibling; det.appendChild(n); n = nx; }
+  el.appendChild(det);
+  det.addEventListener('toggle',()=>{ openState[el.id] = det.open; });
+}
+function calc(){ calcDSV(); calcSUUS(); fold($('out')); fold($('out2')); }
 
 document.querySelectorAll('input[name=type]').forEach(i=>i.addEventListener('change',calc));
 ['zip','gw','ex','adr','codes','base'].forEach(id=>$(id).addEventListener('input',()=>{ if(id==='ex') $('codesBox').hidden=!$('ex').checked; calc(); }));
@@ -354,7 +374,8 @@ function plRender(){
     </div>`).join('');
   $('plAdd').hidden = plRows.length>=10;
 }
-function plCalc(){
+function plCalc(){ plCalcRaw(); fold($('plOut')); }
+function plCalcRaw(){
   const out = $('plOut'), rate = parseFloat($('rate').value);
   if(!(rate>0) || !plRows.every(r=>r.w>0 && r.q>0 && Number.isInteger(r.q))){
     out.innerHTML='<p class="empty">Введіть вагу коробки, кількість і курс.</p>'; return;
