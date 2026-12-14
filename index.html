@@ -68,6 +68,7 @@ input:focus-visible,select:focus-visible,button:focus-visible,.seg input:focus-v
 .op{margin:-18px -18px 14px;padding:11px 18px;border-radius:9px 9px 0 0;color:#fff;font-size:.8rem;letter-spacing:.08em}
 .dsv{border-color:#1d6fe0}.dsv .op{background:#1d6fe0}.dsv .total{color:#7dbaff}
 .suus{border-color:#c2570c}.suus .op{background:#c2570c}.suus .total{color:#ffb15c}
+.gls{border-color:#1f8a4c}.gls .op{background:#1f8a4c}.gls .total{color:#7fdca3}
 details{margin-top:12px}
 summary{cursor:pointer;color:var(--navy);font-weight:500;padding:6px 0}
 fieldset{border:0;padding:0;margin:14px 0 0;min-width:0}
@@ -106,15 +107,21 @@ fieldset.off{opacity:.45}
           <span class="lbl">3. Розміри місця (Д × Ш × В, см) і кількість</span>
           <div id="dims"></div>
           <button type="button" class="add" id="addRow">+ інший розмір</button>
+          <div class="hint">Об'ємна вага = Д × Ш × В / 1 000 000 × кількість місць × 200. Тариф і €/кг беруться від більшої ваги.</div>
         </fieldset>
       </section>
 
       <section class="card">
         <h2>Додатково</h2>
         <fieldset id="extraSet">
-        <label class="chk"><input type="checkbox" id="ex"> EX, митне оформлення (DSV +45 €, SUUS +55 €)</label>
+        <label class="chk"><input type="checkbox" id="ex"> EX, митне оформлення (DSV +45 €, SUUS і GLS +55 €)</label>
         <label class="chk" style="margin-top:12px"><input type="checkbox" id="adr"> ADR (тільки SUUS, +10% від тарифу)</label>
         </fieldset>
+        <div class="field" id="rateBox">
+          <label for="rateDE">Курс для GLS: 1 € = … zł</label>
+          <input id="rateDE" type="number" min="0" step="0.0001" inputmode="decimal" value="4.4788" style="max-width:160px">
+          <div class="hint">Той самий курс, що й у Польщі. Змінюється в обох місцях разом.</div>
+        </div>
         <div class="field" id="codesBox" hidden>
           <label for="codes">Кількість митних кодів</label>
           <input id="codes" type="number" min="1" step="1" value="5" style="max-width:140px">
@@ -138,6 +145,10 @@ fieldset.off{opacity:.45}
       <section class="card op-card suus" aria-live="polite">
         <h2 class="op">SUUS · склад MMDM</h2>
         <div id="out2"></div>
+      </section>
+      <section class="card op-card gls" id="glsCard" aria-live="polite">
+        <h2 class="op">GLS · склад MMDM</h2>
+        <div id="out3"></div>
       </section>
     </aside>
   </div>
@@ -338,6 +349,57 @@ function calcSUUS(){
     </ul>
     <h2 style="margin-top:18px">Таксована вага</h2>${wdl}${wn}`;
 }
+// GLS через склад MMDM: тільки коробки. Тариф за вагою одного місця, zł.
+const GLS = {w:[5,10,15,25,30,40], p:[40,43,44,47,49,79], order:70, fuel:0.22, toll:0.98, vat:0.23, ex:55, handling:12, line:0.5};
+const zlf = n => n.toLocaleString('uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' zł';
+function calcGLS(){
+  const isPal = document.querySelector('input[name=type]:checked').value==='pal';
+  $('glsCard').hidden = isPal; $('rateBox').hidden = isPal;
+  if(isPal) return;
+  const out = $('out3');
+  const gross = parseFloat($('gw').value), rate = parseFloat($('rateDE').value);
+  const dimsOk = rows.every(r=>r.l>0&&r.w>0&&r.h>0&&r.q>0);
+  if(!(gross>0) || !dimsOk || !(rate>0)){ out.innerHTML = '<p class="empty">Введіть вагу брутто, розміри з кількістю місць і курс.</p>'; return; }
+  const items = rows.reduce((s,r)=>s+r.q,0);
+  const avg = gross/items;
+  let a = 0, kgTax = 0, volSum = 0, over = false; const parts = [];
+  rows.forEach(r=>{
+    const vol = r.l*r.w*r.h/6000, cw = Math.max(avg,vol);
+    volSum += vol*r.q; kgTax += cw*r.q;
+    const bi = GLS.w.findIndex(x=>cw<=x);
+    if(bi<0){ over = true; return; }
+    a += GLS.p[bi]*r.q; parts.push(r.q+' × '+zlf(GLS.p[bi])+' (до '+GLS.w[bi]+' кг)');
+  });
+  const wdl = `<dl class="tw">
+    <dt>Фактична вага</dt><dd>${num(gross,1)} кг</dd>
+    <dt>Об'ємна (Д × Ш × В / 6000)</dt><dd>${num(volSum,1)} кг</dd>
+    <dt>Таксована (по місцях)</dt><dd class="hi">${num(kgTax,1)} кг</dd></dl>`;
+  if(over){ out.innerHTML = wdl+'<div class="note bad">Є місце важче за 40 кг. Тарифу GLS немає, розрахунок за запитом.</div>'; return; }
+  // порядок: тариф, +70 zł, +22%, +0,98 × місць, +23%
+  const b = a + GLS.order;
+  const fuel = b*GLS.fuel, c = b + fuel;
+  const toll = GLS.toll*items, d = c + toll;
+  const vat = d*GLS.vat, e = d + vat;
+  const exOn = $('ex').checked;
+  const line = GLS.line*kgTax;
+  const total = e/rate + GLS.handling + line + (exOn?GLS.ex:0);
+  const li = (name,info,v) => `<li><span>${name}<small>${info}</small></span><span class="v">${v}</span></li>`;
+  out.innerHTML = `
+    <div class="lbl">Разом</div>
+    <div class="total">${fmt(total)}</div>
+    <ul class="lines">
+      ${li('Тариф GLS',parts.join(' + '),zlf(a))}
+      ${li('За замовлення','+70 zł',zlf(GLS.order))}
+      ${li('Паливний збір','22% від '+zlf(b),zlf(fuel))}
+      ${li('Платні дороги','0,98 zł × '+items+' шт',zlf(toll))}
+      ${li('ПДВ','23% від '+zlf(d),zlf(vat))}
+      ${li('Усього в злотих','курс '+num(rate,4)+', '+zlf(e)+' / '+num(rate,4),fmt(e/rate))}
+      ${li('Обробка вантажу','за весь вантаж',fmt(GLS.handling))}
+      ${li('Перевезення','0,5 €/кг × '+num(kgTax,1)+' кг',fmt(line))}
+      ${exOn?li('EX','митне оформлення',fmt(GLS.ex)):''}
+    </ul>
+    <h2 style="margin-top:18px">Таксована вага</h2>${wdl}`;
+}
 // згортає деталі розрахунку: «Разом» видно завжди, решта ховається під «Розрахунок»
 const openState = {};
 function fold(el){
@@ -353,10 +415,10 @@ function fold(el){
   el.appendChild(det);
   det.addEventListener('toggle',()=>{ openState[el.id] = det.open; });
 }
-function calc(){ calcDSV(); calcSUUS(); fold($('out')); fold($('out2')); }
+function calc(){ calcDSV(); calcSUUS(); calcGLS(); fold($('out')); fold($('out2')); fold($('out3')); }
 
 document.querySelectorAll('input[name=type]').forEach(i=>i.addEventListener('change',calc));
-['zip','gw','ex','adr','codes','base'].forEach(id=>$(id).addEventListener('input',()=>{ if(id==='ex') $('codesBox').hidden=!$('ex').checked; calc(); }));
+['zip','gw','ex','adr','codes','base','rateDE'].forEach(id=>$(id).addEventListener('input',()=>{ if(id==='ex') $('codesBox').hidden=!$('ex').checked; calc(); }));
 renderRows(); calc();
 
 // Польща: FM за коробку, zł; верхня межа ваги включно
@@ -414,6 +476,8 @@ document.querySelectorAll('input[name=country]').forEach(i=>i.addEventListener('
   $('de').hidden = i.value!=='de'; $('pl').hidden = i.value!=='pl';
   $('title').textContent = 'Калькулятор ' + (i.value==='pl'?'Poland':'Germany');
 }));
+$('rateDE').addEventListener('input',()=>{ $('rate').value = $('rateDE').value; plCalc(); });
+$('rate').addEventListener('input',()=>{ $('rateDE').value = $('rate').value; calc(); });
 plRender(); plCalc();
 </script>
 
