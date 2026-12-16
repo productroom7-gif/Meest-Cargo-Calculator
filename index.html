@@ -1,6 +1,6 @@
 <!doctype html><html><head><meta charset=utf8><meta name=viewport content="width=device-width,initial-scale=1,viewport-fit=cover"><style>:root{color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}html{scroll-padding-top:env(safe-area-inset-top,0px)}body{margin:0;padding:0;font:14px -apple-system,BlinkMacSystemFont,sans-serif;background:#fff;color:#000}img{max-width:100%}[hidden]:not([hidden=until-found i]){display:none!important}</style></head><body>
 <title>Калькулятор Meest Germany</title>
-<meta name="claude:search" content="Калькулятор вартості доставки вантажу в Німеччину (IMPC Meest: DSV через склад Meest Germany, SUUS через склад MMDM): тариф за таксованою вагою та поштовим індексом для коробок або палет, плюс handling, linehaul і митне оформлення EX. Вводиш вагу, довжину, ширину, висоту та кількість місць.">
+<meta name="claude:search" content="Калькулятор вартості доставки вантажу в Німеччину (IMPC Meest: DSV через склад Meest Germany, SUUS через склад MMDM): тариф за таксованою вагою та поштовим індексом для коробок або палет, плюс handling, linehaul і митне оформлення EX; праворуч для порівняння вартість у конкурента Nova Post. Вводиш вагу, довжину, ширину, висоту та кількість місць.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
 <style>
@@ -72,6 +72,16 @@ input:focus-visible,select:focus-visible,button:focus-visible,.seg input:focus-v
 .suus{border-color:#c2570c}.suus .op{background:#c2570c}.suus .total{color:#ffb15c}
 .ups{border-color:#a8741a}.ups .op{background:#6b4423}.ups .total{color:#ffc94d}
 .gls{border-color:#1f8a4c}.gls .op{background:#1f8a4c}.gls .total{color:#7fdca3}
+.grp{display:flex;align-items:center;gap:10px;font-size:.72rem;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted);margin:0 0 10px}
+.grp::after{content:"";flex:1;height:1px;background:var(--line)}
+.grp.comp{color:#ff9a9f}
+.wrap{max-width:1360px}
+#de{grid-template-columns:minmax(0,1.2fr) minmax(0,1fr) minmax(0,.75fr)}
+#pl{max-width:1040px}
+@media(max-width:1100px){#de{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}#de .res.comp{grid-column:1/-1;position:static}}
+@media(max-width:820px){#de{grid-template-columns:minmax(0,1fr)}}
+.np{border-color:#d9232d}.np .op{background:#b3141c}.np .total{color:#ff8a8f}
+.npx{border-color:#d9232d}.npx .opx-t{color:#ff9a9f}
 .opx{border-left:3px solid var(--line);padding:2px 0 2px 14px;margin-top:16px}
 .opx:first-of-type{margin-top:0}
 .opx-t{font-size:.75rem;font-weight:600;letter-spacing:.08em;text-transform:uppercase;margin-bottom:10px}
@@ -110,8 +120,9 @@ input[type=number].over{border-color:var(--bad);background:var(--bad-bg);color:v
         </div>
         <div class="row2">
           <div>
-            <label for="gw">1. Вага брутто всього вантажу, кг</label>
-            <input id="gw" type="number" min="0" step="0.1" inputmode="decimal" value="45">
+            <label for="gw">1. Вага брутто одного місця (коробки або палети), кг</label>
+            <input id="gw" type="number" min="0" step="0.1" inputmode="decimal" value="15">
+            <div class="hint" id="gwTotal"></div>
           </div>
           <div>
             <label for="zip">2. Індекс у Німеччині</label>
@@ -123,6 +134,7 @@ input[type=number].over{border-color:var(--bad);background:var(--bad-bg);color:v
           <span class="lbl">3. Розміри місця (Д × Ш × В, см) і кількість</span>
           <div id="dims"></div>
           <button type="button" class="add" id="addRow">+ інший розмір</button>
+          <label class="chk" id="euroPalBox" style="margin-top:12px" hidden><input type="checkbox" id="euroPal"> Євро палета (120 × 80 × 100 см, 1 шт)</label>
         </fieldset>
       </section>
 
@@ -148,6 +160,14 @@ input[type=number].over{border-color:var(--bad);background:var(--bad-bg);color:v
           <div class="opx-t">GLS</div>
           <label class="chk"><input type="checkbox" id="exGLS"> EX, митне оформлення (+55 €)</label>
         </div>
+        <div class="opx npx">
+          <div class="opx-t">Nova Post (конкурент)</div>
+          <div class="field" style="margin-top:0">
+            <label for="npValue">Оголошена вартість вантажу, €</label>
+            <input id="npValue" type="number" min="0" step="1" inputmode="decimal" placeholder="0" style="max-width:140px">
+            <div class="hint">До 500 € страхування входить у тариф, понад 500 € +0,5% від оголошеної вартості.</div>
+          </div>
+        </div>
         <div class="field" hidden>
           <label for="base">Handling і linehaul (€/кг) рахувати від</label>
           <select id="base">
@@ -159,6 +179,7 @@ input[type=number].over{border-color:var(--bad);background:var(--bad-bg);color:v
     </div>
 
     <aside class="res">
+      <div class="grp">Наші перевізники</div>
       <section class="card op-card dsv" aria-live="polite">
         <h2 class="op">DSV · склад Meest Germany</h2>
         <div id="out"></div>
@@ -170,6 +191,13 @@ input[type=number].over{border-color:var(--bad);background:var(--bad-bg);color:v
       <section class="card op-card gls" id="glsCard" aria-live="polite">
         <h2 class="op">GLS · склад MMDM</h2>
         <div id="out3"></div>
+      </section>
+    </aside>
+    <aside class="res comp">
+      <div class="grp comp">Конкуренти</div>
+      <section class="card op-card np" aria-live="polite">
+        <h2 class="op">NOVA POST · конкурент</h2>
+        <div id="outNP"></div>
       </section>
     </aside>
   </div>
@@ -219,6 +247,8 @@ const T = {"bands":[[1,5],[6,10],[11,20],[21,30],[31,40],[41,50],[51,60],[61,70]
 const VOL_ENABLED=true, EXTRAS_ENABLED=true;
 const RATES = {handKg:0.25, handItem:1, handPal:60, line:0.35, ex:45, exExtra:4, exFree:5};
 const $ = id => document.getElementById(id);
+// поле «Вага» це вага одного місця; загальна вага брутто = вага місця × кількість місць
+function grossTotal(){ const n = rows.reduce((s,r)=>s+(r.q>0?r.q:0),0); return parseFloat($('gw').value)*n; }
 const fmt = n => n.toLocaleString('uk-UA',{minimumFractionDigits:2,maximumFractionDigits:2}) + ' €';
 const num = (v,d=2) => v.toLocaleString('uk-UA',{minimumFractionDigits:0,maximumFractionDigits:d});
 
@@ -240,7 +270,7 @@ function renderRows(){
 }
 $('dims').addEventListener('input',e=>{
   const t=e.target; if(t.dataset.k===undefined) return;
-  rows[+t.dataset.i][t.dataset.k] = t.value===''?null:parseFloat(t.value); calc();
+  rows[+t.dataset.i][t.dataset.k] = t.value===''?null:parseFloat(t.value); $('euroPal').checked = false; calc();
 });
 $('dims').addEventListener('click',e=>{
   const b=e.target.closest('[data-del]'); if(!b||rows.length===1) return;
@@ -274,7 +304,7 @@ function dsvLimits(type, gross){
 function calcDSV(){
   const type = document.querySelector('input[name=type]:checked').value;
   const zip = $('zip').value.replace(/\D/g,'');
-  const gross = parseFloat($('gw').value);
+  const gross = grossTotal();
   const out = $('out'), hint = $('zipHint');
 
   // індекс
@@ -375,7 +405,7 @@ function calcSUUS(){
   const over = checkDims();
   if(over.length){ out.innerHTML = '<div class="note bad">'+over.join('<br>')+'<br>Розрахунок не виконується.</div>'; return; }
   const zip = $('zip').value.replace(/\D/g,'');
-  const gross = parseFloat($('gw').value);
+  const gross = grossTotal();
   const dimsOk = rows.every(r=>r.l>0&&r.w>0&&r.h>0&&r.q>0);
   if(!(gross>0) || !dimsOk || zip.length<2){
     out.innerHTML = '<p class="empty">Введіть вагу брутто, індекс і розміри з кількістю місць.</p>'; return;
@@ -430,7 +460,7 @@ function calcGLS(){
   $('glsCard').hidden = isPal; $('glsExtra').hidden = isPal;
   if(isPal) return;
   const out = $('out3');
-  const gross = parseFloat($('gw').value), rate = parseFloat($('rate').value);
+  const gross = grossTotal(), rate = parseFloat($('rate').value);
   const dimsOk = rows.every(r=>r.l>0&&r.w>0&&r.h>0&&r.q>0);
   if(!(gross>0) || !dimsOk || !(rate>0)){ out.innerHTML = '<p class="empty">Введіть вагу брутто, розміри з кількістю місць і курс.</p>'; return; }
   const items = rows.reduce((s,r)=>s+r.q,0);
@@ -473,6 +503,39 @@ function calcGLS(){
     </ul>
     <h2 style="margin-top:18px">Таксована вага</h2>${wdl}`;
 }
+// Nova Post (конкурент): Німеччина → UA/MD, €, нетто. Об'ємна вага Д×Ш×В/4000, береться більша.
+const NP = {parcel:[[1,12],[2,14],[5,18],[10,22],[20,26],[30,32]], cargoKg:1.2, addr100:5, pickup:2,
+  pal:[[250,0.49,240],[500,0.99,350],[750,1.49,400],[1000,2.0,550]], insFree:500, insRate:0.005};
+function calcNP(){
+  const out = $('outNP');
+  const type = document.querySelector('input[name=type]:checked').value;
+  const gross = grossTotal();
+  const dimsOk = rows.every(r=>r.l>0&&r.w>0&&r.h>0&&r.q>0);
+  if(!(gross>0) || !dimsOk){ out.innerHTML = '<p class="empty">Введіть вагу брутто та розміри з кількістю місць.</p>'; return; }
+  const items = rows.reduce((s,r)=>s+r.q,0), avg = gross/items;
+  const pick = true; // забір 2 € і адресний сервіс 5 € застосовуються завжди
+  const dv = parseFloat($('npValue').value)||0;
+  let base = 0;
+  if(type==='pal'){
+    for(const r of rows){
+      const area = r.l*r.w/1e4, cw = Math.max(avg, r.l*r.w*r.h/4000);
+      const t = NP.pal.find(x=>cw<=x[0] && area<=x[1]+1e-9);
+      if(!t){ out.innerHTML = '<div class="note bad">Палета поза тарифом Nova Post (до 1000 кг і до 2 м²). Розрахунок за запитом.</div>'; return; }
+      base += t[2]*r.q;
+    }
+  } else {
+    let parcels = 0, pcs = 0, cargoKg = 0;
+    for(const r of rows){
+      const cw = Math.max(avg, r.l*r.w*r.h/4000);
+      if(cw<=30){ parcels += NP.parcel.find(x=>cw<=x[0])[1]*r.q; pcs += r.q; }
+      else cargoKg += cw*r.q;
+    }
+    // кожне місце окремо: Paket до 30 кг, понад 30 кг Cargo
+    base = parcels + (pick?pcs*NP.pickup:0) + (cargoKg ? cargoKg*NP.cargoKg + (pick?Math.ceil(cargoKg/100-1e-9)*NP.addr100:0) : 0);
+  }
+  const ins = dv>NP.insFree ? dv*NP.insRate : 0;
+  out.innerHTML = `<div class="lbl">Разом</div><div class="total">${fmt(base+ins)}</div>`;
+}
 // згортає деталі розрахунку: «Разом» видно завжди, решта ховається під «Розрахунок»
 const openState = {};
 function fold(el){
@@ -495,10 +558,22 @@ function markDims(){
     if(r[key]>max){ inp.classList.add('over'); inp.setAttribute('aria-invalid',true); }
   }));
 }
-function calc(){ calcDSV(); calcSUUS(); markDims(); calcGLS(); fold($('out')); fold($('out2')); fold($('out3')); }
+function showTotalW(){
+  const g = grossTotal(), n = rows.reduce((s,r)=>s+(r.q>0?r.q:0),0);
+  $('gwTotal').textContent = g>0 ? 'Загальна вага: '+num(g,1)+' кг ('+n+' місць)' : '';
+}
+function palUi(){
+  const isPal = document.querySelector('input[name=type]:checked').value==='pal';
+  $('euroPalBox').hidden = !isPal;
+  if(!isPal) $('euroPal').checked = false;
+}
+$('euroPal').addEventListener('change',()=>{
+  if($('euroPal').checked){ rows = [{l:120,w:80,h:100,q:1}]; renderRows(); calc(); }
+});
+function calc(){ palUi(); showTotalW(); calcDSV(); calcSUUS(); markDims(); calcGLS(); calcNP(); fold($('out')); fold($('out2')); fold($('out3')); }
 
 document.querySelectorAll('input[name=type]').forEach(i=>i.addEventListener('change',calc));
-['euro1','zip','gw','exDSV','exSUUS','exGLS','adr','sent','codes','base'].forEach(id=>$(id).addEventListener('input',()=>{ if(id==='exDSV') $('codesBox').hidden=!$('exDSV').checked; calc(); }));
+['euro1','zip','gw','exDSV','exSUUS','exGLS','adr','sent','codes','base','npValue'].forEach(id=>$(id).addEventListener('input',()=>{ if(id==='exDSV') $('codesBox').hidden=!$('exDSV').checked; calc(); }));
 renderRows(); calc();
 
 // Польща: FM за коробку, zł; верхня межа ваги включно
