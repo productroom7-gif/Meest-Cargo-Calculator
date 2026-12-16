@@ -130,6 +130,7 @@ input[type=number].over{border-color:var(--bad);background:var(--bad-bg);color:v
         <h2>Додатково</h2>
         <div class="opx dsvx">
           <div class="opx-t">DSV</div>
+          <label class="chk" style="margin-bottom:12px"><input type="checkbox" id="euro1"> Євро-1 (+70 €)</label>
           <label class="chk"><input type="checkbox" id="exDSV"> EX, митне оформлення (+45 €)</label>
           <div class="field" id="codesBox" hidden>
             <label for="codes">Кількість митних кодів</label>
@@ -247,6 +248,29 @@ $('dims').addEventListener('click',e=>{
 });
 $('addRow').onclick=()=>{ rows.push({l:null,w:null,h:null,q:1}); renderRows(); calc(); };
 
+// DSV: ліміти, за яких діє тарифна сітка (см, кг, м³, LDM)
+const DSV = {l:240, w:180, h:220, pal:1500, box:30, gross:2500, vol:10, ldm:2.5, euro1:70};
+function dsvLimits(type, gross){
+  const wMax = DSV.w;
+  const items = rows.reduce((s,r)=>s+r.q,0), per = gross/items;
+  const vol = rows.reduce((s,r)=>s+r.l*r.w*r.h/1e6*r.q,0);
+  const ldm = rows.reduce((s,r)=>s+r.l*r.w/1e4/2.4*r.q,0);
+  const msgs = [];
+  if(gross>DSV.gross) msgs.push('Вага замовлення '+num(gross,1)+' кг, максимум 2500 кг.');
+  if(vol>DSV.vol) msgs.push('Об\'єм '+num(vol,3)+' м³, максимум 10 м³.');
+  if(type==='pal' && ldm>DSV.ldm) msgs.push('LDM '+num(ldm,2)+', максимум 2,5.');
+  if(rows.some(r=>r.w>wMax)) msgs.push('Ширина більша за '+wMax+' см.');
+  if(rows.some(r=>r.h>DSV.h)) msgs.push('Висота більша за 220 см.');
+  const long = rows.filter(r=>r.l>DSV.l);
+  if(long.length){
+    const t1 = long.every(r=>r.l<=300&&r.w<=120&&r.h<=220) && per<=1500 && gross<=2500;
+    const t2 = long.every(r=>r.l>300&&r.l<=600&&r.w<=40&&r.h<=40) && per<=30 && items<=10;
+    msgs.push(t1 ? 'Довгий вантаж 1-го типу (2,4–3 м).' : t2 ? 'Довгий вантаж 2-го типу (3–6 м).' : 'Довжина більша за 240 см, вантаж не підходить під умови довгого вантажу.');
+  }
+  const max = type==='pal' ? DSV.pal : DSV.box;
+  if(per>max) msgs.push('Середня вага місця '+num(per,1)+' кг. Максимум для '+(type==='pal'?'палетомісця':'коробки')+' '+max+' кг.');
+  return msgs;
+}
 function calcDSV(){
   const type = document.querySelector('input[name=type]:checked').value;
   const zip = $('zip').value.replace(/\D/g,'');
@@ -275,13 +299,14 @@ function calcDSV(){
   const tax = Math.max(gross,volW);
   const tw = Math.ceil(tax-1e-9);
 
+  const limits = dsvLimits(type, gross);
+  if(limits.length){
+    out.innerHTML = '<div class="note bad">'+limits.join('<br>')+'<br>Тариф із сітки не застосовується, розрахунок за запитом.</div>';
+    return;
+  }
   const warns=[];
-  if(gross>2500||(VOL_ENABLED&&vol>10)) warns.push('Вантаж виходить за межі стандартної сітки (до 2500 кг, 10 м³). Потрібен розрахунок за запитом.');
-  const per = gross/items;
   const kgX = $('base').value==='tax' ? tax : gross;
-  if(VOL_ENABLED && type==='box' && per>30) warns.push('Середня вага місця '+num(per,1)+' кг. Для коробки максимум 30 кг, краще спалетувати.');
-  if(VOL_ENABLED && type==='pal' && per>1500) warns.push('Середня вага місця '+num(per,0)+' кг. Максимум для палети 1500 кг.');
-  if(VOL_ENABLED && type==='box' && items>6) warns.push('Більше 6 коробок. Рекомендовано спалетувати вантаж.');
+  if(type==='box' && items>6) warns.push('Більше 6 коробок. Рекомендовано спалетувати вантаж.');
 
   const bi = T.bands.findIndex(b=>tw>=b[0]&&tw<=b[1]);
   const wdl = !VOL_ENABLED ? `<dl class="tw"><dt>Вага брутто</dt><dd>${num(gross,1)} кг</dd>
@@ -306,7 +331,8 @@ function calcDSV(){
   const exOn = $('exDSV').checked;
   const codes = Math.max(1,parseInt($('codes').value)||RATES.exFree);
   const ex = exOn ? RATES.ex + Math.max(0,codes-RATES.exFree)*RATES.exExtra : 0;
-  const total = EXTRAS_ENABLED ? tariff+handling+line+ex : tariff;
+  const euro = $('euro1').checked ? DSV.euro1 : 0;
+  const total = EXTRAS_ENABLED ? tariff+handling+line+ex+euro : tariff;
   const b = T.bands[bi];
   const exInfo = exOn ? `<li><span>EX<small>${codes>RATES.exFree?'45 € + '+(codes-RATES.exFree)+' × 4 €':'до 5 митних кодів'}</small></span><span class="v">${fmt(ex)}</span></li>` : '';
   const extraInfo = `<h2 style="margin-top:18px">Додатково (не входить у підсумок)</h2><ul class="lines" style="margin-top:0">
@@ -320,7 +346,8 @@ function calcDSV(){
       <li><span>Тариф DE<small>${type==='box'?'Коробки':'Палети'}, ${b[0]}–${b[1]} кг</small></span><span class="v">${fmt(tariff)}</span></li>
       ${!EXTRAS_ENABLED?'':`<li><span>IMPC Meest handling<small>${handInfo}</small></span><span class="v">${fmt(handling)}</span></li>
       <li><span>Linehaul<small>0,35 €/кг × ${num(kg,1)} кг (${kgName})</small></span><span class="v">${fmt(line)}</span></li>
-      ${exOn?`<li><span>EX<small>${codes>RATES.exFree?'45 € + '+(codes-RATES.exFree)+' × 4 €':'до 5 митних кодів'}</small></span><span class="v">${fmt(ex)}</span></li>`:''}`}
+      ${exOn?`<li><span>EX<small>${codes>RATES.exFree?'45 € + '+(codes-RATES.exFree)+' × 4 €':'до 5 митних кодів'}</small></span><span class="v">${fmt(ex)}</span></li>`:''}
+      ${euro?`<li><span>Євро-1<small>для Німеччини за попереднім погодженням</small></span><span class="v">${fmt(euro)}</span></li>`:''}`}
     </ul>
     ${EXTRAS_ENABLED?'':extraInfo}
     <h2 style="margin-top:18px">Таксована вага</h2>${wdl}${wn}`;
@@ -461,10 +488,17 @@ function fold(el){
   el.appendChild(det);
   det.addEventListener('toggle',()=>{ openState[el.id] = det.open; });
 }
-function calc(){ calcDSV(); calcSUUS(); calcGLS(); fold($('out')); fold($('out2')); fold($('out3')); }
+function markDims(){
+  const wMax = DSV.w;
+  [['l',DSV.l],['w',wMax],['h',DSV.h]].forEach(([key,max])=>rows.forEach((r,i)=>{
+    const inp = $('dims').querySelector(`input[data-i="${i}"][data-k="${key}"]`);
+    if(r[key]>max){ inp.classList.add('over'); inp.setAttribute('aria-invalid',true); }
+  }));
+}
+function calc(){ calcDSV(); calcSUUS(); markDims(); calcGLS(); fold($('out')); fold($('out2')); fold($('out3')); }
 
 document.querySelectorAll('input[name=type]').forEach(i=>i.addEventListener('change',calc));
-['zip','gw','exDSV','exSUUS','exGLS','adr','sent','codes','base'].forEach(id=>$(id).addEventListener('input',()=>{ if(id==='exDSV') $('codesBox').hidden=!$('exDSV').checked; calc(); }));
+['euro1','zip','gw','exDSV','exSUUS','exGLS','adr','sent','codes','base'].forEach(id=>$(id).addEventListener('input',()=>{ if(id==='exDSV') $('codesBox').hidden=!$('exDSV').checked; calc(); }));
 renderRows(); calc();
 
 // Польща: FM за коробку, zł; верхня межа ваги включно
